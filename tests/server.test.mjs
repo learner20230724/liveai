@@ -27,12 +27,14 @@ before(async () => {
         `guihua_share=${token}; Path=/api/share; HttpOnly; SameSite=Strict; Secure`,
       );
       res.end('{"authenticated":true}');
-    } else
-      res.end(
-        JSON.stringify({
-          authenticated: req.headers.cookie === `guihua_share=${token}`,
-        }),
+    } else {
+      const authenticated = req.headers.cookie === `guihua_share=${token}`;
+      if (authenticated) res.setHeader(
+        "Set-Cookie",
+        `guihua_share=${token}; Path=/api/share; HttpOnly; SameSite=Strict; Secure; Max-Age=2592000`,
       );
+      res.end(JSON.stringify({ authenticated }));
+    }
   });
   // Use a real fetch-blocked port so this integration covers production's
   // AUTH_BASE on 4190 instead of hiding the transport bug on a random port.
@@ -77,6 +79,12 @@ test("authentication works on a port blocked by browser-compatible fetch", async
   const r = await fetch(url + "/api/session", { headers });
   assert.equal(r.status, 200);
   assert.equal((await r.json()).authenticated, true);
+  const renewed = r.headers.get("set-cookie");
+  assert.match(renewed, /^liveai_session=/);
+  assert.equal(renewed.split(";")[0], `liveai_session=${token}`);
+  assert.match(renewed, /Path=\/liveai\//);
+  assert.match(renewed, /Max-Age=2592000/);
+
 });
 test("external navigation can load public documents and static resources", async () => {
   // CI runs before the frontend build, so compare with the route's normal

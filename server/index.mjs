@@ -43,13 +43,21 @@ const cookie = (req) =>
     .find((s) => s.startsWith("liveai_session="))
     ?.slice(15);
 const authCookie = (req) => `guihua_share=${cookie(req) || ""}`;
-async function authenticated(req) {
+function mirrorCookie(res, value) {
+  if (!value) return;
+  res.setHeader("Set-Cookie", value
+    .replace(/^guihua_share=/, "liveai_session=")
+    .replace("Path=/api/share", "Path=/liveai/"));
+}
+async function authenticated(req, res) {
   if (!/^[a-f0-9]{64}$/.test(cookie(req) || "")) return false;
   const r = await authRequest(authBase, "/api/share/session", {
     headers: { Cookie: authCookie(req) },
     timeoutMs: 4000,
   });
-  return r.status === 200 && r.data.authenticated === true;
+  const authorized = r.status === 200 && r.data.authenticated === true;
+  if (authorized && res) mirrorCookie(res, r.setCookie);
+  return authorized;
 }
 function fail(status, message, code) {
   return Object.assign(new Error(message), { status, code });
@@ -81,7 +89,7 @@ app.get("/api/health", (_, res) =>
 );
 app.get("/api/session", async (req, res, next) => {
   try {
-    res.json({ authenticated: await authenticated(req) });
+    res.json({ authenticated: await authenticated(req, res) });
   } catch (e) {
     next(e);
   }
@@ -107,14 +115,7 @@ for (const action of ["login", "logout"])
         ),
         timeoutMs: 6000,
       });
-      const c = r.setCookie;
-      if (c)
-        res.setHeader(
-          "Set-Cookie",
-          c
-            .replace(/^guihua_share=/, "liveai_session=")
-            .replace("Path=/api/share", "Path=/liveai/"),
-        );
+      mirrorCookie(res, r.setCookie);
       res.status(r.status).json(r.data);
     } catch (e) {
       next(e);
@@ -125,13 +126,13 @@ app.post("/api/paid/unlock", async (req,res,next) => {
     if (typeof req.body?.password !== "string" || !req.body.password || req.body.password.length > 128) throw fail(400,"请输入访问密码。");
     const result = await authRequest(authBase,"/api/share/login",{method:"POST",headers:{"Content-Type":"application/json","X-Real-IP":req.headers["x-real-ip"] || req.socket.remoteAddress},body:JSON.stringify({password:req.body.password}),timeoutMs:6000});
     if (result.status!==200 || result.data.authenticated!==true) return res.status(result.status===429?429:403).json({error:"访问密码不正确，未解锁付费能力。",code:"PAID_PASSWORD_REQUIRED"});
-    if(result.setCookie)res.setHeader("Set-Cookie",result.setCookie.replace(/^guihua_share=/,"liveai_session=").replace("Path=/api/share","Path=/liveai/"));
+    mirrorCookie(res, result.setCookie);
     res.json({unlocked:true,expiresIn:1800,nativeDirectRequired:true});
   } catch(e){next(e);}
 });
 app.use("/api", async (req, res, next) => {
   try {
-    if (!(await authenticated(req)))
+    if (!(await authenticated(req, res)))
       return res
         .status(401)
         .json({

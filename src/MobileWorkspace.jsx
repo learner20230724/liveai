@@ -7,7 +7,7 @@ import {ImageStudio, VisionStudio, Models} from './WorkspaceTools.jsx';
 
 // Kept mounted across tabs so uploads, image results and in-flight work survive.
 export default function MobileWorkspace({section, onError, onNotice}) {
-  const [auth,setAuth]=useState(null),[busy,setBusy]=useState(false),[password,setPassword]=useState(''),[remember,setRemember]=useState(true),[catalog,setCatalog]=useState(null),[stats,setStats]=useState(null),[failure,setFailure]=useState('');
+  const [auth,setAuth]=useState(null),[busy,setBusy]=useState(false),[password,setPassword]=useState(''),[catalog,setCatalog]=useState(null),[stats,setStats]=useState(null),[failure,setFailure]=useState('');
   const alive=useRef(false),attempted=useRef(false);
   async function load() {
     const [models,usage]=await Promise.all([api('/models'),api('/stats')]);
@@ -39,7 +39,7 @@ export default function MobileWorkspace({section, onError, onNotice}) {
     return()=>{alive.current=false;window.removeEventListener('liveai:native',event)};
   },[]);
   const details={images:['图像工作室','选择模型与比例，把想法变成画面。'],vision:['视觉理解','上传图片，提取文字、识别物品或描述场景。'],models:['模型与费用','默认免费；付费模型需单独输入密码解锁。']}[section];
-  function unlock(e){e.preventDefault();setFailure('');setBusy(true);attempted.current=true;nativeShell()?.configureDirect?.(password,remember);}
+  function unlock(e){e.preventDefault();setFailure('');setBusy(true);attempted.current=true;nativeShell()?.configureDirect?.(password,true);}
   return <div className="mobile-workspace">
     {details&&<header className="mobile-page-heading"><h1>{details[0]}</h1><p>{details[1]}</p></header>}
     {!nativeTools()&&<p className="native-upgrade-note">完整直连、10 路并发与相册保存需要 APP 3.0。<a href="/liveai/downloads/liveai-latest.apk">下载新版 APP</a></p>}
@@ -49,7 +49,6 @@ export default function MobileWorkspace({section, onError, onNotice}) {
       {failure&&<p role="alert" className="mobile-tool-error">{failure}</p>}
       {auth===null||busy?<p className="mobile-tool-loading"><RefreshCw size={17} className="spin"/>正在连接工具服务…</p>:<form onSubmit={unlock}>
         <label htmlFor="tool-password">访问密码<input id="tool-password" type="password" autoComplete="current-password" maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required/></label>
-        <label className="remember"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>在本机加密记住密码</label>
         <button className="simple-primary" disabled={!password}><ArrowRight size={18}/>解锁工具</button>
         <button className="simple-secondary" type="button" onClick={()=>check(true)}>重新检查连接</button>
       </form>}
